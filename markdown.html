@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ja" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown ビューワー & エディタ</title>
+    
+    <!-- Google Fonts: Inter & Noto Sans JP & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Marked.js (Markdown Parser) -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- DOMPurify (HTML Sanitizer) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.9/purify.min.js"></script>
+    
+    <!-- Highlight.js (Code Syntax Highlighting) -->
+    <link id="hljs-light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+    <link id="hljs-dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" disabled>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.7);
+        }
+
+        /* GitHub風 Markdown プレビュースタイル */
+        .markdown-body {
+            line-height: 1.75;
+            word-wrap: break-word;
+            font-size: 16px;
+        }
+        .markdown-body > *:first-child {
+            margin-top: 0 !important;
+        }
+        .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4, .markdown-body h5, .markdown-body h6 {
+            margin-top: 1.5em;
+            margin-bottom: 0.75em;
+            font-weight: 700;
+            line-height: 1.3;
+            scroll-margin-top: 1.5rem;
+        }
+        .markdown-body h1 {
+            font-size: 2em;
+            padding-bottom: 0.3em;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .dark .markdown-body h1 {
+            border-bottom-color: #374151;
+        }
+        .markdown-body h2 {
+            font-size: 1.5em;
+            padding-bottom: 0.3em;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .dark .markdown-body h2 {
+            border-bottom-color: #374151;
+        }
+        .markdown-body h3 { font-size: 1.25em; }
+        .markdown-body h4 { font-size: 1em; }
+        .markdown-body p {
+            margin-top: 0;
+            margin-bottom: 1em;
+        }
+        .markdown-body a {
+            color: #2563eb;
+            text-decoration: none;
+        }
+        .dark .markdown-body a {
+            color: #60a5fa;
+        }
+        .markdown-body a:hover {
+            text-decoration: underline;
+        }
+        .markdown-body ul, .markdown-body ol {
+            margin-top: 0;
+            margin-bottom: 1em;
+            padding-left: 1.75em;
+        }
+        .markdown-body ul { list-style-type: disc; }
+        .markdown-body ol { list-style-type: decimal; }
+        .markdown-body li + li {
+            margin-top: 0.25em;
+        }
+        /* タスクリスト */
+        .markdown-body ul.contains-task-list,
+        .markdown-body li.task-list-item {
+            list-style-type: none;
+        }
+        .markdown-body li.task-list-item input[type="checkbox"] {
+            margin-left: -1.4em;
+            margin-right: 0.5em;
+            accent-color: #2563eb;
+            cursor: pointer;
+        }
+        .markdown-body blockquote {
+            margin: 0 0 1em 0;
+            padding: 0.5em 1em;
+            color: #4b5563;
+            border-left: 0.25em solid #d1d5db;
+            background-color: rgba(243, 244, 246, 0.5);
+            border-radius: 0 0.375rem 0.375rem 0;
+        }
+        .dark .markdown-body blockquote {
+            color: #9ca3af;
+            border-left-color: #4b5563;
+            background-color: rgba(31, 41, 55, 0.5);
+        }
+        .markdown-body blockquote > :last-child {
+            margin-bottom: 0;
+        }
+        .markdown-body code {
+            padding: 0.2em 0.4em;
+            margin: 0;
+            font-size: 87.5%;
+            background-color: rgba(175, 184, 193, 0.2);
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .dark .markdown-body code {
+            background-color: rgba(110, 118, 129, 0.3);
+        }
+        .markdown-body pre {
+            margin-top: 0;
+            margin-bottom: 1em;
+            padding: 1rem;
+            overflow: auto;
+            font-size: 87.5%;
+            line-height: 1.5;
+            background-color: #f6f8fa;
+            border-radius: 0.5rem;
+            border: 1px solid #e5e7eb;
+        }
+        .dark .markdown-body pre {
+            background-color: #161b22;
+            border-color: #30363d;
+        }
+        .markdown-body pre code {
+            padding: 0;
+            margin: 0;
+            background-color: transparent;
+            border: 0;
+            font-size: 100%;
+        }
+        .markdown-body table {
+            border-spacing: 0;
+            border-collapse: collapse;
+            margin-top: 0;
+            margin-bottom: 1em;
+            width: 100%;
+            overflow: auto;
+            display: block;
+        }
+        .markdown-body table th, .markdown-body table td {
+            padding: 8px 13px;
+            border: 1px solid #d1d5db;
+        }
+        .dark .markdown-body table th, .dark .markdown-body table td {
+            border-color: #374151;
+        }
+        .markdown-body table th {
+            font-weight: 600;
+            background-color: #f9fafb;
+        }
+        .dark .markdown-body table th {
+            background-color: #1f2937;
+        }
+        .markdown-body table tr:nth-child(2n) {
+            background-color: #f9fafb;
+        }
+        .dark .markdown-body table tr:nth-child(2n) {
+            background-color: rgba(31, 41, 55, 0.4);
+        }
+        .markdown-body hr {
+            height: 0.2em;
+            padding: 0;
+            margin: 1.5em 0;
+            background-color: #e5e7eb;
+            border: 0;
+        }
+        .dark .markdown-body hr {
+            background-color: #374151;
+        }
+        .markdown-body img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 0.5rem;
+            margin: 0.5em 0;
+        }
+
+        /* 印刷用スタイル */
+        @media print {
+            body {
+                background: white !important;
+                color: black !important;
+                height: auto !important;
+                overflow: visible !important;
+            }
+            header, aside, #editor-pane, footer, #toast-container, #drop-overlay {
+                display: none !important;
+            }
+            main, #preview-pane {
+                display: block !important;
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                border: none !important;
+            }
+            .markdown-body {
+                max-width: 100% !important;
+                color: black !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 dark:bg-gray-900 dark:text-gray-100 h-screen flex flex-col overflow-hidden transition-colors duration-200">
+
+    <!-- ドラッグ＆ドロップ オーバーレイ -->
+    <div id="drop-overlay" class="fixed inset-0 z-50 bg-blue-600/90 backdrop-blur-sm hidden flex-col items-center justify-center text-white p-6 transition-opacity">
+        <div class="border-4 border-dashed border-white/80 rounded-2xl p-10 flex flex-col items-center text-center max-w-md">
+            <i data-lucide="file-up" class="w-16 h-16 mb-4 animate-bounce"></i>
+            <h2 class="text-2xl font-bold mb-2">ここに .md ファイルをドロップ</h2>
+            <p class="text-blue-100 text-sm">Markdown (.md) またはテキスト (.txt) ファイルを即座に開いて表示します</p>
+        </div>
+    </div>
+
+    <!-- トースト通知コンテナ -->
+    <div id="toast-container" class="fixed bottom-10 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ヘッダーナビゲーション -->
+    <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20 shadow-sm">
+        <!-- 左側: ロゴ・ファイル名・ファイル操作 -->
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button id="toggle-toc-btn" title="目次の表示/非表示" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                <i data-lucide="list-tree" class="w-5 h-5"></i>
+            </button>
+            
+            <div class="flex items-center gap-2">
+                <div class="bg-blue-600 text-white p-1.5 rounded-lg shadow-sm hidden sm:flex">
+                    <i data-lucide="file-text" class="w-5 h-5"></i>
+                </div>
+                <div class="flex flex-col min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <input id="filename-input" type="text" value="welcome.md" aria-label="ファイル名" 
+                            class="font-semibold text-sm sm:text-base bg-transparent border-b border-transparent hover:border-gray-300 dark:hover:border-gray-600 focus:border-blue-500 focus:outline-none px-1 py-0.5 rounded w-32 sm:w-44 truncate transition">
+                    </div>
+                </div>
+            </div>
+
+            <!-- ファイルを開くボタン -->
+            <label for="file-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/40 dark:text-blue-300 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition shadow-sm">
+                <i data-lucide="folder-open" class="w-4 h-4"></i>
+                <span>ファイルを開く</span>
+            </label>
+            <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden">
+        </div>
+
+        <!-- 中央: 表示モード切り替え -->
+        <div class="flex items-center bg-gray-100 dark:bg-gray-700/80 p-1 rounded-xl border border-gray-200 dark:border-gray-600 order-3 sm:order-2 w-full sm:w-auto justify-center">
+            <button data-mode="preview" class="mode-btn flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1 text-xs sm:text-sm font-medium rounded-lg transition">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+                <span>プレビュー</span>
+            </button>
+            <button data-mode="split" class="mode-btn flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1 text-xs sm:text-sm font-medium rounded-lg transition">
+                <i data-lucide="columns-2" class="w-4 h-4"></i>
+                <span>分割表示</span>
+            </button>
+            <button data-mode="editor" class="mode-btn flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-1 text-xs sm:text-sm font-medium rounded-lg transition">
+                <i data-lucide="pen-line" class="w-4 h-4"></i>
+                <span>エディタ</span>
+            </button>
+        </div>
+
+        <!-- 右側: アクションボタン群 -->
+        <div class="flex items-center gap-1.5 sm:gap-2 order-2 sm:order-3">
+            <!-- HTMLコピー -->
+            <button id="copy-html-btn" title="変換されたHTMLをコピー" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition" aria-label="HTMLをコピー">
+                <i data-lucide="code" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+            </button>
+
+            <!-- 印刷 / PDF保存 -->
+            <button id="print-btn" title="印刷 / PDFとして保存" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition hidden md:inline-flex" aria-label="印刷">
+                <i data-lucide="printer" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+            </button>
+
+            <!-- ダウンロードドロップダウン -->
+            <div class="relative" id="download-menu-container">
+                <button id="download-menu-btn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-gray-800 text-white hover:bg-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 transition shadow-sm">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">保存</span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                </button>
+                <div id="download-dropdown" class="hidden absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 py-1.5 z-30">
+                    <button id="download-md-btn" class="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2">
+                        <i data-lucide="file-text" class="w-4 h-4 text-blue-500"></i>
+                        <span>Markdown (.md)</span>
+                    </button>
+                    <button id="download-html-btn" class="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2">
+                        <i data-lucide="file-code" class="w-4 h-4 text-orange-500"></i>
+                        <span>HTMLファイル (.html)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- テーマ切り替え -->
+            <button id="theme-toggle-btn" title="ライト/ダークモード切替" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition" aria-label="テーマ切り替え">
+                <i id="theme-icon-sun" data-lucide="sun" class="w-4 h-4 sm:w-5 sm:h-5 hidden"></i>
+                <i id="theme-icon-moon" data-lucide="moon" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- メインコンテンツエリア -->
+    <main class="flex-1 flex overflow-hidden relative">
+        
+        <!-- 目次 (TOC) サイドバー -->
+        <aside id="toc-sidebar" class="w-64 bg-white dark:bg-gray-800/95 border-r border-gray-200 dark:border-gray-700 flex flex-col shrink-0 transition-all duration-200 absolute md:static inset-y-0 left-0 z-10 shadow-xl md:shadow-none hidden">
+            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> 目次 (TOC)
+                </span>
+                <button id="close-toc-mobile" class="md:hidden p-1 text-gray-500 hover:text-gray-700 dark:text-gray-400">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <nav id="toc-list" class="flex-1 overflow-y-auto p-3 space-y-1 text-sm">
+                <!-- JavaScriptで動的に生成 -->
+            </nav>
+        </aside>
+
+        <!-- エディタペイン -->
+        <section id="editor-pane" class="flex-1 flex flex-col bg-gray-50 dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 min-w-0">
+            <!-- クイック書式ツールバー -->
+            <div class="px-3 py-1.5 bg-gray-100/80 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700 flex items-center gap-1 overflow-x-auto shrink-0">
+                <button data-md-insert="# " title="見出し1" class="toolbar-btn px-2 py-1 text-xs font-bold rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300">H1</button>
+                <button data-md-insert="## " title="見出し2" class="toolbar-btn px-2 py-1 text-xs font-bold rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300">H2</button>
+                <button data-md-insert="### " title="見出し3" class="toolbar-btn px-2 py-1 text-xs font-bold rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300">H3</button>
+                <div class="h-4 w-px bg-gray-300 dark:bg-gray-600 mx-1"></div>
+                <button data-md-wrap="**" title="太字" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="bold" class="w-3.5 h-3.5"></i></button>
+                <button data-md-wrap="*" title="斜体" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="italic" class="w-3.5 h-3.5"></i></button>
+                <button data-md-wrap="~~" title="打ち消し線" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="strikethrough" class="w-3.5 h-3.5"></i></button>
+                <div class="h-4 w-px bg-gray-300 dark:bg-gray-600 mx-1"></div>
+                <button data-md-insert="- " title="箇条書き" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="list" class="w-3.5 h-3.5"></i></button>
+                <button data-md-insert="- [ ] " title="タスクリスト" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="check-square" class="w-3.5 h-3.5"></i></button>
+                <button data-md-insert="> " title="引用" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="quote" class="w-3.5 h-3.5"></i></button>
+                <button data-md-wrap="`" title="インラインコード" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="code" class="w-3.5 h-3.5"></i></button>
+                <button id="insert-link-btn" title="リンク挿入" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="link" class="w-3.5 h-3.5"></i></button>
+                <button id="insert-table-btn" title="テーブル挿入" class="toolbar-btn p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300"><i data-lucide="table" class="w-3.5 h-3.5"></i></button>
+                <div class="flex-1"></div>
+                <button id="clear-editor-btn" title="内容をクリア" class="px-2 py-1 text-xs rounded hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 transition">クリア</button>
+            </div>
+            
+            <textarea id="markdown-input" spellcheck="false" placeholder="ここにMarkdownを入力するか、.mdファイルをドラッグ＆ドロップしてください..."
+                class="flex-1 w-full p-4 sm:p-6 bg-transparent text-gray-800 dark:text-gray-100 font-mono text-sm sm:text-base leading-relaxed resize-none focus:outline-none"></textarea>
+        </section>
+
+        <!-- プレビューペイン -->
+        <section id="preview-pane" class="flex-1 bg-white dark:bg-gray-900 overflow-y-auto p-5 sm:p-8 lg:p-10 min-w-0">
+            <article id="markdown-preview" class="markdown-body max-w-3xl mx-auto">
+                <!-- レンダリングされたHTMLがここに入る -->
+            </article>
+        </section>
+
+    </main>
+
+    <!-- ステータスバー -->
+    <footer class="bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-4 py-1.5 text-xs text-gray-500 dark:text-gray-400 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-4">
+            <span id="stat-chars">文字数: 0</span>
+            <span id="stat-lines">行数: 0</span>
+            <span id="stat-read-time">読了目安: 約1分</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="hidden sm:inline">ヒント: 画面のどこにでも .md ファイルをドラッグ＆ドロップして開けます</span>
+            <span class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> 準備完了
+            </span>
+        </div>
+    </footer>
+
+    <!-- アプリケーションロジック -->
+    <script>
+        // 初期表示用のサンプルMarkdownコンテンツ
+        const SAMPLE_MARKDOWN = `# Markdown ビューワー & エディタへようこそ 👋
+
+このツールは、お手持ちの **\`.md\`（Markdown）ファイル** をブラウザ上で手軽に閲覧・編集するためのWebアプリです。
+
+## 🚀 主な機能
+
+1. **ファイルの読み込み**
+   - 上部の **「ファイルを開く」** ボタンから \`.md\` や \`.txt\` ファイルを選択できます。
+   - **画面のどこにでもファイルをドラッグ＆ドロップ** するだけで即座に開けます。
+2. **3つの表示モード**
+   - **プレビュー**: 読むことに集中したいときに最適です。
+   - **分割表示**: 左で編集しながら、右でリアルタイムに仕上がりを確認できます。
+   - **エディタ**: 文章の執筆に集中できます。
+3. **自動目次 (TOC) ナビゲーション**
+   - 左上の目次アイコンをクリックすると、見出し（\`H1\`〜\`H3\`）から自動生成された目次で素早く移動できます。
+4. **書き出し・保存**
+   - 編集した内容を \`.md\` ファイルとして保存したり、整形済みの \`.html\` ファイルとしてダウンロードできます。
+
+---
+
+## 📝 Markdown 記法サンプル
+
+### テキスト装飾とリスト
+- **太字のテキスト** と *斜体のテキスト*、そして ~~打ち消し線~~
+- インラインコード: \`const message = "Hello Markdown!";\`
+- リンク: [Markdownガイド](https://www.markdownguide.org/)
+
+### タスクリスト
+- [x] \`.md\` ファイルをドラッグ＆ドロップで開く
+- [x] ダークモードとライトモードを切り替える
+- [ ] 自分のドキュメントを編集して保存する
+
+### コードブロック（シンタックスハイライト対応）
+\`\`\`javascript
+// JavaScriptのサンプルコード
+function greetUser(name) {
+    const now = new Date().toLocaleTimeString('ja-JP');
+    console.log(\`[\${now}] こんにちは、\${name}さん！\`);
+}
+
+greetUser('ゲスト');
+\`\`\`
+
+### テーブル（表）
+| 機能 | ショートカット / 操作 | 説明 |
+| :--- | :--- | :--- |
+| ファイルを開く | ドラッグ＆ドロップ | ローカルの \`.md\` ファイルを読み込み |
+| 印刷 / PDF | プリンターアイコン | 綺麗なレイアウトで印刷・PDF化 |
+| テーマ切替 | 月 / 太陽アイコン | 目に優しいダークモードに対応 |
+
+> **ヒント:** 左側のエディタ内容を自由に書き換えて、リアルタイムなプレビューを体験してみてください！
+`;
+
+        // DOM要素の取得
+        const markdownInput = document.getElementById('markdown-input');
+        const markdownPreview = document.getElementById('markdown-preview');
+        const filenameInput = document.getElementById('filename-input');
+        const fileInput = document.getElementById('file-input');
+        const dropOverlay = document.getElementById('drop-overlay');
+        
+        const editorPane = document.getElementById('editor-pane');
+        const previewPane = document.getElementById('preview-pane');
+        const modeButtons = document.querySelectorAll('.mode-btn');
+        
+        const tocSidebar = document.getElementById('toc-sidebar');
+        const tocList = document.getElementById('toc-list');
+        const toggleTocBtn = document.getElementById('toggle-toc-btn');
+        const closeTocMobile = document.getElementById('close-toc-mobile');
+
+        const themeToggleBtn = document.getElementById('theme-toggle-btn');
+        const themeIconSun = document.getElementById('theme-icon-sun');
+        const themeIconMoon = document.getElementById('theme-icon-moon');
+        const hljsLight = document.getElementById('hljs-light');
+        const hljsDark = document.getElementById('hljs-dark');
+
+        const statChars = document.getElementById('stat-chars');
+        const statLines = document.getElementById('stat-lines');
+        const statReadTime = document.getElementById('stat-read-time');
+
+        // 状態管理
+        let currentMode = window.innerWidth < 768 ? 'preview' : 'split';
+        let isTocOpen = false;
+        let isDarkMode = false;
+
+        // Marked.js の設定
+        marked.setOptions({
+            gfm: true,
+            breaks: true
+        });
+
+        // トースト通知を表示する関数
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-red-600' : 'bg-gray-800 dark:bg-gray-700';
+            
+            toast.className = `${bgColor} text-white text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `<span>${message}</span>`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // Markdownをレンダリングし、目次と統計を更新する
+        function renderMarkdown() {
+            const rawText = markdownInput.value;
+            
+            try {
+                // MarkdownをHTMLに変換 & サニタイズ
+                const rawHtml = marked.parse(rawText);
+                const cleanHtml = DOMPurify.sanitize(rawHtml, {
+                    ADD_ATTR: ['target', 'checked', 'disabled', 'type']
+                });
+                markdownPreview.innerHTML = cleanHtml;
+
+                // コードブロックにシンタックスハイライトを適用
+                markdownPreview.querySelectorAll('pre code').forEach((block) => {
+                    hljs.highlightElement(block);
+                });
+
+                // 外部リンクを新しいタブで開く設定
+                markdownPreview.querySelectorAll('a').forEach((link) => {
+                    const href = link.getAttribute('href');
+                    if (href && (href.startsWith('http://') || href.startsWith('https://'))) {
+                        link.setAttribute('target', '_blank');
+                        link.setAttribute('rel', 'noopener noreferrer');
+                    }
+                });
+
+                // 目次 (TOC) の生成
+                generateTOC();
+
+                // 文字数などの統計更新
+                updateStats(rawText);
+            } catch (err) {
+                console.error('Markdown rendering error:', err);
+            }
+        }
+
+        // 見出しから目次を生成
+        function generateTOC() {
+            const headings = markdownPreview.querySelectorAll('h1, h2, h3');
+            tocList.innerHTML = '';
+
+            if (headings.length === 0) {
+                tocList.innerHTML = '<p class="text-xs text-gray-400 dark:text-gray-500 py-4 text-center">見出しがありません</p>';
+                return;
+            }
+
+            headings.forEach((heading, index) => {
+                const id = `heading-${index}`;
+                heading.id = id;
+
+                const level = parseInt(heading.tagName.substring(1), 10);
+                const item = document.createElement('a');
+                item.href = `#${id}`;
+                item.textContent = heading.textContent;
+                
+                // インデント調整
+                const paddingClass = level === 1 ? 'pl-2 font-semibold' : level === 2 ? 'pl-5' : 'pl-8 text-xs';
+                item.className = `block py-1.5 pr-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 truncate transition ${paddingClass}`;
+
+                item.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    // エディタのみモードの場合はプレビューに切り替え
+                    if (currentMode === 'editor') {
+                        setViewMode('preview');
+                    }
+                    heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (window.innerWidth < 768) {
+                        toggleTOC(false);
+                    }
+                });
+
+                tocList.appendChild(item);
+            });
+        }
+
+        // 統計情報の更新
+        function updateStats(text) {
+            const charCount = text.replace(/\s/g, '').length;
+            const lineCount = text === '' ? 0 : text.split(/\r\n|\r|\n/).length;
+            const readMinutes = Math.max(1, Math.ceil(charCount / 500));
+
+            statChars.textContent = `文字数: ${charCount.toLocaleString()}`;
+            statLines.textContent = `行数: ${lineCount.toLocaleString()}`;
+            statReadTime.textContent = `読了目安: 約${readMinutes}分`;
+        }
+
+        // 表示モードの切り替え
+        function setViewMode(mode) {
+            currentMode = mode;
+            
+            modeButtons.forEach(btn => {
+                const isActive = btn.dataset.mode === mode;
+                if (isActive) {
+                    btn.classList.add('bg-white', 'dark:bg-gray-800', 'text-blue-600', 'dark:text-blue-400', 'shadow-sm');
+                    btn.classList.remove('text-gray-600', 'dark:text-gray-300');
+                } else {
+                    btn.classList.remove('bg-white', 'dark:bg-gray-800', 'text-blue-600', 'dark:text-blue-400', 'shadow-sm');
+                    btn.classList.add('text-gray-600', 'dark:text-gray-300');
+                }
+            });
+
+            if (mode === 'preview') {
+                editorPane.classList.add('hidden');
+                previewPane.classList.remove('hidden');
+            } else if (mode === 'editor') {
+                editorPane.classList.remove('hidden');
+                previewPane.classList.add('hidden');
+            } else {
+                editorPane.classList.remove('hidden');
+                previewPane.classList.remove('hidden');
+            }
+        }
+
+        // 目次サイドバーの表示切替
+        function toggleTOC(forceState) {
+            isTocOpen = typeof forceState === 'boolean' ? forceState : !isTocOpen;
+            if (isTocOpen) {
+                tocSidebar.classList.remove('hidden');
+                toggleTocBtn.classList.add('bg-blue-50', 'text-blue-600', 'dark:bg-blue-900/40', 'dark:text-blue-400');
+            } else {
+                tocSidebar.classList.add('hidden');
+                toggleTocBtn.classList.remove('bg-blue-50', 'text-blue-600', 'dark:bg-blue-900/40', 'dark:text-blue-400');
+            }
+        }
+
+        // ダークモードの切り替え
+        function setTheme(dark) {
+            isDarkMode = dark;
+            if (dark) {
+                document.documentElement.classList.add('dark');
+                themeIconSun.classList.remove('hidden');
+                themeIconMoon.classList.add('hidden');
+                hljsLight.disabled = true;
+                hljsDark.disabled = false;
+            } else {
+                document.documentElement.classList.remove('dark');
+                themeIconSun.classList.add('hidden');
+                themeIconMoon.classList.remove('hidden');
+                hljsLight.disabled = false;
+                hljsDark.disabled = true;
+            }
+        }
+
+        // ファイル読み込み処理
+        function loadFile(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                markdownInput.value = e.target.result;
+                filenameInput.value = file.name;
+                renderMarkdown();
+                // ファイルを開いたときは閲覧しやすいようにプレビューまたは分割表示にする
+                if (currentMode === 'editor') {
+                    setViewMode('preview');
+                }
+                previewPane.scrollTop = 0;
+                showToast(`「${file.name}」を読み込みました`, 'success');
+            };
+            reader.onerror = () => {
+                showToast('ファイルの読み込みに失敗しました', 'error');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // ファイルダウンロード処理
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // エディタへのテキスト挿入ヘルパー
+        function insertTextAtCursor(prefix, suffix = '') {
+            const start = markdownInput.selectionStart;
+            const end = markdownInput.selectionEnd;
+            const text = markdownInput.value;
+            const selected = text.substring(start, end);
+            
+            const replacement = prefix + selected + suffix;
+            markdownInput.value = text.substring(0, start) + replacement + text.substring(end);
+            
+            markdownInput.focus();
+            markdownInput.selectionStart = start + prefix.length;
+            markdownInput.selectionEnd = start + prefix.length + selected.length;
+            renderMarkdown();
+        }
+
+        // イベントリスナー登録
+        markdownInput.addEventListener('input', renderMarkdown);
+
+        modeButtons.forEach(btn => {
+            btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+        });
+
+        toggleTocBtn.addEventListener('click', () => toggleTOC());
+        closeTocMobile.addEventListener('click', () => toggleTOC(false));
+
+        themeToggleBtn.addEventListener('click', () => setTheme(!isDarkMode));
+
+        // ファイル選択
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                loadFile(e.target.files[0]);
+                e.target.value = '';
+            }
+        });
+
+        // ドラッグ＆ドロップ処理
+        let dragCounter = 0;
+        window.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragCounter++;
+            if (e.dataTransfer.types.includes('Files')) {
+                dropOverlay.classList.remove('hidden');
+                dropOverlay.classList.add('flex');
+            }
+        });
+
+        window.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter === 0) {
+                dropOverlay.classList.add('hidden');
+                dropOverlay.classList.remove('flex');
+            }
+        });
+
+        window.addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+
+        window.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dropOverlay.classList.add('hidden');
+            dropOverlay.classList.remove('flex');
+
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                loadFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // ツールバーボタン
+        document.querySelectorAll('[data-md-insert]').forEach(btn => {
+            btn.addEventListener('click', () => insertTextAtCursor(btn.dataset.mdInsert));
+        });
+
+        document.querySelectorAll('[data-md-wrap]').forEach(btn => {
+            btn.addEventListener('click', () => insertTextAtCursor(btn.dataset.mdWrap, btn.dataset.mdWrap));
+        });
+
+        document.getElementById('insert-link-btn').addEventListener('click', () => {
+            insertTextAtCursor('[リンクテキスト](', 'https://example.com)');
+        });
+
+        document.getElementById('insert-table-btn').addEventListener('click', () => {
+            const tableTemplate = `\n| 列1 | 列2 | 列3 |\n| :--- | :--- | :--- |\n| 内容1 | 内容2 | 内容3 |\n`;
+            insertTextAtCursor(tableTemplate);
+        });
+
+        document.getElementById('clear-editor-btn').addEventListener('click', () => {
+            markdownInput.value = '';
+            renderMarkdown();
+            markdownInput.focus();
+            showToast('エディタの内容をクリアしました');
+        });
+
+        // ダウンロードメニュー開閉
+        const downloadMenuBtn = document.getElementById('download-menu-btn');
+        const downloadDropdown = document.getElementById('download-dropdown');
+
+        downloadMenuBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadDropdown.classList.toggle('hidden');
+        });
+
+        window.addEventListener('click', () => {
+            downloadDropdown.classList.add('hidden');
+        });
+
+        // .md ダウンロード
+        document.getElementById('download-md-btn').addEventListener('click', () => {
+            let name = filenameInput.value.trim() || 'document.md';
+            if (!name.endsWith('.md')) name += '.md';
+            downloadFile(markdownInput.value, name, 'text/markdown;charset=utf-8');
+            showToast(`「${name}」をダウンロードしました`, 'success');
+        });
+
+        // .html ダウンロード
+        document.getElementById('download-html-btn').addEventListener('click', () => {
+            let baseName = (filenameInput.value.trim() || 'document').replace(/\.[^/.]+$/, '');
+            const htmlFilename = `${baseName}.html`;
+            const fullHtml = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${baseName}</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.5.1/github-markdown.min.css">
+<style>
+  body { box-sizing: border-box; min-width: 200px; max-width: 980px; margin: 0 auto; padding: 45px; }
+  @media (max-width: 767px) { body { padding: 15px; } }
+</style>
+</head>
+<body class="markdown-body">
+${markdownPreview.innerHTML}
+</body>
+</html>`;
+            downloadFile(fullHtml, htmlFilename, 'text/html;charset=utf-8');
+            showToast(`「${htmlFilename}」を書き出しました`, 'success');
+        });
+
+        // HTMLコピー
+        document.getElementById('copy-html-btn').addEventListener('click', () => {
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = markdownPreview.innerHTML;
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('HTMLコードをクリップボードにコピーしました', 'success');
+            } catch (err) {
+                showToast('コピーに失敗しました', 'error');
+            }
+            document.body.removeChild(tempTextarea);
+        });
+
+        // 印刷
+        document.getElementById('print-btn').addEventListener('click', () => {
+            window.print();
+        });
+
+        // 初期化実行
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            
+            // OSのダークモード設定を反映
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                setTheme(true);
+            }
+
+            markdownInput.value = SAMPLE_MARKDOWN;
+            setViewMode(currentMode);
+            renderMarkdown();
+        });
+    </script>
+</body>
+</html>
